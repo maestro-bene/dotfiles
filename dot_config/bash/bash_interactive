@@ -1,8 +1,41 @@
 # Settings and integrations for interactive Bash shells only.
+#
+# Catppuccin Mocha — couleurs truecolor pour PS1
+# Nécessite un terminal + multiplexeur supportant le 24-bit color (cf. note tmux)
+MOCHA_ROSEWATER='\[\033[38;2;245;224;220m\]'
+MOCHA_FLAMINGO='\[\033[38;2;242;205;205m\]'
+MOCHA_PINK='\[\033[38;2;245;194;231m\]'
+MOCHA_MAUVE='\[\033[38;2;203;166;247m\]'
+MOCHA_RED='\[\033[38;2;243;139;168m\]'
+MOCHA_MAROON='\[\033[38;2;235;160;172m\]'
+MOCHA_PEACH='\[\033[38;2;250;179;135m\]'
+MOCHA_YELLOW='\[\033[38;2;249;226;175m\]'
+MOCHA_GREEN='\[\033[38;2;166;227;161m\]'
+MOCHA_TEAL='\[\033[38;2;148;226;213m\]'
+MOCHA_SKY='\[\033[38;2;137;220;235m\]'
+MOCHA_SAPPHIRE='\[\033[38;2;116;199;236m\]'
+MOCHA_BLUE='\[\033[38;2;137;180;250m\]'
+MOCHA_LAVENDER='\[\033[38;2;180;190;254m\]'
+MOCHA_TEXT='\[\033[38;2;205;214;244m\]'
+MOCHA_SUBTEXT1='\[\033[38;2;186;194;222m\]'
+MOCHA_SUBTEXT0='\[\033[38;2;166;173;200m\]'
+MOCHA_OVERLAY2='\[\033[38;2;147;153;178m\]'
+MOCHA_OVERLAY1='\[\033[38;2;127;132;156m\]'
+MOCHA_OVERLAY0='\[\033[38;2;108;112;134m\]'
+MOCHA_SURFACE2='\[\033[38;2;88;91;112m\]'
+MOCHA_SURFACE1='\[\033[38;2;69;71;90m\]'
+MOCHA_SURFACE0='\[\033[38;2;49;50;68m\]'
+MOCHA_BASE='\[\033[38;2;30;30;46m\]'
+MOCHA_MANTLE='\[\033[38;2;24;24;37m\]'
+MOCHA_CRUST='\[\033[38;2;17;17;27m\]'
+MOCHA_RESET='\[\033[0m\]'
+
 
 # Prompt integration.
 if command -v starship >/dev/null 2>&1; then
     eval "$(starship init bash)"
+else
+    PS1="${MOCHA_MAUVE}\u${MOCHA_OVERLAY0}@${MOCHA_BLUE}\h${MOCHA_RESET}:${MOCHA_GREEN}\w${MOCHA_RESET}\\$ "
 fi
 
 # Bash completion, when installed by the OS.

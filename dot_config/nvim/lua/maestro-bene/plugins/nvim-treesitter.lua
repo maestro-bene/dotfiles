@@ -15,10 +15,9 @@ return {
           callback = function()
             require('nvim-treesitter.parsers').logstash = {
               install_info = {
-                path = vim.env.TREE_SITTER_LOGSTASH_PATH,
-                generate = true,
-                generate_from_json = false,
-                queries = 'queries/logstash',
+                location = vim.env.TREE_SITTER_LOGSTASH_PATH, -- chemin local, pas d'URL
+                files = { 'src/parser.c' },
+                requires_generate_from_grammar = false,
               },
             }
           end,
