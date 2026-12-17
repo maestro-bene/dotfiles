@@ -322,6 +322,13 @@ if status is-interactive
     if command -q apt; and functions -q update_apt_cache_async
         update_apt_cache_async
     end
+    if functions -q update_ci_watch_async
+        function __ci_watch_on_pwd --on-variable PWD
+            update_ci_watch_async
+        end
+
+        update_ci_watch_async
+    end
 
     # --- 66. Starship ---
     # Initialize the prompt after the other interactive integrations.

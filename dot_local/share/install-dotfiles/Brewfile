@@ -2,6 +2,7 @@
 brew "chezmoi"
 brew "delta"
 brew "fd"
+brew "ffmpeg"
 brew "fish"
 brew "fzf"
 brew "git"

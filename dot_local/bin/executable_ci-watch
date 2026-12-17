@@ -1,0 +1,201 @@
+#!/usr/bin/env bash
+
+set -uo pipefail
+umask 077
+
+die() {
+  printf 'ci-watch: %s\n' "$*" >&2
+  exit 1
+}
+
+for executable in git glab jq flock timeout ffplay mktemp; do
+  command -v "$executable" >/dev/null 2>&1 ||
+    die "Commande manquante : $executable"
+done
+
+(($# <= 1)) || die "Usage : ci-watch [auto|dev|main]"
+
+root=$(git rev-parse --show-toplevel 2>/dev/null) ||
+  die "Le répertoire courant n'est pas un dépôt Git."
+
+cd -- "$root" || exit 1
+
+gitdir=$(git rev-parse --path-format=absolute --git-common-dir) ||
+  exit 1
+
+mode=${1:-$(git config --get ciwatch.branch || true)}
+mode=${mode:-auto}
+
+case "$mode" in
+auto | dev | main) ;;
+*) die "Mode non pris en charge : $mode (auto, dev ou main)" ;;
+esac
+
+interval=${CI_WATCH_INTERVAL:-15}
+sound=${CI_WATCH_SOUND:-"$HOME/.local/share/sounds/sarkozy-_-quelle-indignite.mp3"}
+
+[[ "$interval" =~ ^[1-9][0-9]*$ ]] ||
+  die "CI_WATCH_INTERVAL doit être un entier strictement positif."
+
+# Chemin stable même lorsque la branche courante change.
+state="$gitdir/ci-watch-$mode.json"
+seen="$state.seen"
+
+resolve_branch() {
+  if [[ "$mode" == auto ]]; then
+    git symbolic-ref --quiet --short HEAD 2>/dev/null ||
+      printf '%s\n' dev
+  else
+    printf '%s\n' "$mode"
+  fi
+}
+
+# Le processus garde le verrou pendant toute son exécution.
+exec 9>"$state.lock" || exit 1
+flock --nonblock --conflict-exit-code 75 9
+lock_status=$?
+
+case "$lock_status" in
+0) ;;
+75) exit 0 ;; # Une instance surveille déjà cette branche.
+*) die "Impossible d'acquérir le verrou." ;;
+esac
+
+tmp=$(mktemp "$state.tmp.XXXXXX") || exit 1
+
+cleanup() {
+  rm -f -- "$tmp"
+}
+
+trap cleanup EXIT
+trap 'exit 0' INT TERM HUP
+
+api() {
+  # Fermer le descripteur du verrou dans les processus enfants.
+  timeout --kill-after=5s 30s glab api "$@" 9>&-
+}
+
+publish() {
+  printf '%s\n' "$1" >"$tmp" &&
+    mv -f -- "$tmp" "$state"
+}
+
+poll() {
+  local pipelines pipeline id pages jobs
+
+  pipelines=$(api projects/:id/pipelines \
+    --method GET \
+    --raw-field "ref=$branch" \
+    --raw-field per_page=1 \
+    --raw-field order_by=id \
+    --raw-field sort=desc) || return 1
+
+  pipeline=$(jq -ce '
+        if type != "array" then
+            error("Réponse pipelines invalide")
+        else
+            .[0] // {}
+        end
+    ' <<<"$pipelines") || return 1
+
+  if [[ "$pipeline" == '{}' ]]; then
+    printf '%s\n' '{"status":"none","failed":false,"id":null}'
+    return 0
+  fi
+
+  id=$(jq -er '.id | numbers' <<<"$pipeline") || return 1
+
+  pages=$(api \
+    "projects/:id/pipelines/$id/jobs?scope[]=failed&per_page=100" \
+    --paginate) || return 1
+
+  # glab --paginate produit un tableau JSON par page.
+  jobs=$(jq -sce '
+        if length == 0 or any(.[]; type != "array") then
+            error("Réponse jobs invalide")
+        else
+            add
+        end
+    ' <<<"$pages") || return 1
+
+  jq -ce --argjson jobs "$jobs" '
+        {
+            id,
+            status,
+            web_url,
+            failed: (
+                .status == "failed" or ($jobs | length) > 0
+            ),
+            jobs: (
+                $jobs | map({id, name, allow_failure})
+            ),
+            alert_key: (
+                if ($jobs | length) > 0 then
+                    "\(.id):jobs:\(
+                        $jobs | map(.id) | sort | join(",")
+                    )"
+                elif .status == "failed" then
+                    "\(.id):pipeline"
+                else
+                    ""
+                end
+            )
+        }
+    ' <<<"$pipeline"
+}
+
+previous=""
+if [[ -f "$seen" ]]; then
+  IFS= read -r previous <"$seen" || true
+fi
+
+if [[ ! -r "$sound" ]]; then
+  printf 'ci-watch: son absent ou illisible : %s\n' "$sound" >&2
+fi
+
+printf 'ci-watch: surveillance de %s [mode=%s]\n' "$root" "$mode"
+
+branch=""
+
+while true; do
+  next_branch=$(resolve_branch)
+
+  if [[ "$next_branch" != "$branch" ]]; then
+    branch=$next_branch
+    printf 'ci-watch: branche surveillée : %s\n' "$branch"
+  fi
+
+  if ! snapshot=$(poll); then
+    # Une erreur API ne doit pas déclencher une alerte CI.
+    snapshot='{"status":"api_error","failed":false,"id":null}'
+  fi
+
+  snapshot=$(jq -ce --arg branch "$branch" '
+        . + {branch: $branch, checked_at: now}
+    ' <<<"$snapshot") || die "Construction du cache impossible."
+
+  publish "$snapshot" || die "Écriture du cache impossible."
+
+  if [[ "$(jq -r '.failed' <<<"$snapshot")" == true ]]; then
+    key=$(jq -r '[.branch, .alert_key] | tojson' <<<"$snapshot")
+
+    if [[ "$key" != "$previous" ]]; then
+      jq -r '
+                "Pipeline/job failed — \(.branch) #\(.id)\n\(.web_url)"
+            ' <<<"$snapshot"
+
+      previous=$key
+      printf '%s\n' "$key" >"$seen" ||
+        die "Écriture de la déduplication impossible."
+
+      if [[ -r "$sound" ]]; then
+        timeout --kill-after=2s 15s \
+          ffplay -nodisp -autoexit -nostats -loglevel error \
+          "$sound" </dev/null 9>&- ||
+          printf 'ci-watch: échec de lecture audio.\n' >&2
+      fi
+    fi
+  fi
+
+  sleep "$interval" 9>&-
+done

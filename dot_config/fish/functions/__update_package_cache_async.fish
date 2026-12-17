@@ -37,7 +37,7 @@ function __update_package_cache_async \
         set -l last 0
 
         if test -f "$stamp"
-            read -l last < "$stamp"; or set last 0
+            read last < "$stamp"; or set last 0
             string match -qr "^[0-9]+\$" -- "$last"; or set last 0
         end
 
