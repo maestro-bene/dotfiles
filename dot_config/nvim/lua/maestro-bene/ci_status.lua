@@ -101,7 +101,7 @@ function M.status()
     none = "",
   }
 
-  return (" %s %s"):format(state.branch, icons[status] or "")
+  return ("  %s %s"):format(state.branch, icons[status] or "")
 end
 
 function M.color()
