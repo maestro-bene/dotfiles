@@ -11,13 +11,6 @@
 {{- end }}
 {{- end }}
 
-{{- if eq .profile "work" }}
-[http "https://{{ pass "chezmoi/work/gitlab_host_1" }}"]
-    proxy = {{ pass "chezmoi/work/gitlab_1_proxy" }}
-
-[https "https://{{ pass "chezmoi/work/gitlab_host_1" }}"]
-    proxy = {{ pass "chezmoi/work/gitlab_1_proxy" }}
-{{- end }}
 
 [init]
     defaultBranch = main
